@@ -1,0 +1,44 @@
+{
+    "asset": "115cf63b840b9774fa4f0b1b5d77c6c5",
+    "fileName": "01a119fd-3a51-7cf4-99b7-b3256eebfdc2.png",
+    "prompt": "A single chibi SD girl character, a survivor in a zombie apocalypse world, wearing a worn combat maid outfit. 2.5 head-tall proportions with a big head, full body front view, standing in A-pose with arms slightly away from the body, empty hands. Black short-sleeve maid dress with a wide flared A-line skirt, the skirt hem slightly torn with a few small jagged rips. White frilly apron that is dusty and faded, with light dirt smudges and one stitched fabric patch. Large white ribbon headdress slightly crumpled, with a small red accent. Bandage wrapped around one forearm, knee pads over black stockings, scuffed short black boots, tactical belt with small pouches, small compact backpack on her back. Short bob hair slightly messy, cute determined face with big eyes, a small adhesive bandage on her cheek. Stylized low-poly 3D cartoon game style, clean simple shapes, flat solid colors, strong black and white contrast, wear and tear shown mainly through texture. Soft even lighting, plain solid light gray background, o",
+    "negativePrompt": "",
+    "model": "gemini-3.1-flash",
+    "modelName": "Gemini 3.1 Nano Banana 2",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "pixelateTargetSize": 0,
+    "pixelateKeepImageSize": false,
+    "pixelatePixelBlockSize": 0,
+    "pixelatePixelGridSize": 0,
+    "pixelateMode": 0,
+    "pixelateOutlineThickness": 0,
+    "doodles": {
+        "m_Items": []
+    },
+    "upscaleFactor": 0,
+    "dimensions": {
+        "width": 1024,
+        "height": 1024
+    },
+    "spriteSheet": false,
+    "duration": 0.0,
+    "dynamicParams": {
+        "serializedData": [
+            {
+                "key": "input_fidelity",
+                "value": "high"
+            },
+            {
+                "key": "quality",
+                "value": "high"
+            },
+            {
+                "key": "background",
+                "value": "auto"
+            }
+        ]
+    }
+}

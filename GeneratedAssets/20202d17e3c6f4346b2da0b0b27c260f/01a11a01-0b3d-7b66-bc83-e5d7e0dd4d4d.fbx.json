@@ -1,0 +1,23 @@
+{
+    "asset": "699235d96d9e0924596779edf7ba51ed",
+    "fileName": "01a11a01-0b3d-7b66-bc83-e5d7e0dd4d4d.fbx",
+    "prompt": "3D model of the chibi girl character exactly as shown in the reference image, zombie apocalypse survivor in a worn combat maid outfit. Keep the same proportions, A-pose, colors and design. Short messy brown bob hair, white frilly maid headdress with a small red ribbon on the right side, bandage on the cheek. Black short-sleeve dress with flared skirt and torn jagged hem, dusty white apron with stitched patch, olive green tactical belt with pouches, small knife and wrench attached at the waist, bandaged left forearm, black stockings with olive knee pads, black lace-up boots. Back view: small olive green compact backpack attached to the shoulder straps, apron tied with a white bow at the back of the waist, back of the hair short and messy. Solid closed geometry, stylized low-poly game character, clean shapes, dirt and wear shown in the texture.",
+    "negativePrompt": "",
+    "model": "model3d-tripo-p2",
+    "modelName": "Tripo P2",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "promptImageReferenceGuid": "328a6b1c428c4574ba930fce6c0325c7",
+    "modelReferenceGuid": "",
+    "multiviewFrontGuid": "",
+    "multiviewBackGuid": "",
+    "multiviewLeftGuid": "",
+    "multiviewRightGuid": "",
+    "multiviewTopGuid": "",
+    "multiviewBottomGuid": "",
+    "multiviewLeftFrontGuid": "",
+    "multiviewRightFrontGuid": "",
+    "faceLimit": 5000
+}

@@ -1,0 +1,44 @@
+{
+    "asset": "97ed7644022e50f42b4eb83b055bf155",
+    "fileName": "01a119fa-b204-7923-ab54-de9385301d6e.png",
+    "prompt": "A single chibi SD girl character in a cute combat maid outfit, 2.5 head-tall proportions with a big head, full body front view, standing in A-pose with arms slightly away from the body, empty hands. Black short-sleeve maid dress with a wide flared A-line skirt, crisp white frilly apron, large white ribbon headdress, short black boots, small tactical belt pouch at the waist. Short bob hair, simple cute face with big eyes. Stylized low-poly 3D cartoon game style, clean simple shapes, flat solid colors, strong black and white contrast with a small red accent on the ribbon. Soft even lighting, plain solid light gray background, only one character in the image, no text, centered composition.",
+    "negativePrompt": "",
+    "model": "gpt-image-1-5",
+    "modelName": "GPT Image 1.5",
+    "customSeed": -1,
+    "w3CTraceId": "",
+    "feedback": 0,
+    "refinementMode": "Generation",
+    "pixelateTargetSize": 0,
+    "pixelateKeepImageSize": false,
+    "pixelatePixelBlockSize": 0,
+    "pixelatePixelGridSize": 0,
+    "pixelateMode": 0,
+    "pixelateOutlineThickness": 0,
+    "doodles": {
+        "m_Items": []
+    },
+    "upscaleFactor": 0,
+    "dimensions": {
+        "width": 1024,
+        "height": 1024
+    },
+    "spriteSheet": false,
+    "duration": 0.0,
+    "dynamicParams": {
+        "serializedData": [
+            {
+                "key": "input_fidelity",
+                "value": "low"
+            },
+            {
+                "key": "quality",
+                "value": "medium"
+            },
+            {
+                "key": "background",
+                "value": "transparent"
+            }
+        ]
+    }
+}
