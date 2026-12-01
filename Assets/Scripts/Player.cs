@@ -3,97 +3,73 @@ using UnityEngine.UI;
 
 public class Player : MonoBehaviour
 {
-    private Rigidbody rb;
-    public Rigidbody Rb => rb;
-
     [Header("표시")]
     [SerializeField] private Slider speedSlider;
 
-    [Header("조작")]
-    [SerializeField] private float speed = 10f;
+    [SerializeField] private float acceleration = 10f;  // 가속 (초당 속도 증가량)
+    [SerializeField] private float deceleration = 5f;  // 키 뗐을 때 감속
     [SerializeField] private float maxSpeed = 10f;
-    [SerializeField] private float jumpPower = 2f;
-    [SerializeField] private float stopDegree = 0.9f;
-    [SerializeField] private float extraMax = 0;
-    [SerializeField] private float extraMaxCap = 3f;
+    [SerializeField] private float extraMax = 0f;
+
+    public Rigidbody rb { get; private set; }
     public float curSpeed;
 
-    private bool isJump;
-    private bool isSit;
-    private bool isSlide;
+    private Vector2 moveInput;
+    private bool jumpRequested;
+    private bool jumping;
+    private bool sitRequested;
+    private bool sitting;
+    private bool running;
 
-    void Awake()
+    private void Awake()
     {
-        rb = GetComponent<Rigidbody>();
-        speedSlider.maxValue = maxSpeed;
+        rb = transform.GetComponent<Rigidbody>();
     }
 
     void Update()
     {
-        SetMaxCap();
-
+        ReadInput();
     }
 
-    private void FixedUpdate()
+    void FixedUpdate()
     {
         MoveWASD();
-        HandleInput();
     }
 
-    private void HandleInput()
+    private void ReadInput()
     {
-        isJump = Input.GetKeyDown(KeyCode.Space);
-        isSit = Input.GetKeyDown(KeyCode.LeftControl);
+        moveInput = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
+        jumpRequested = Input.GetKeyDown(KeyCode.Space);
+        sitRequested = Input.GetKeyDown(KeyCode.LeftControl);
+        running = Input.GetKey(KeyCode.LeftShift);
+    }
+    private void JumpSequence()
+    {
+        //슬라이딩&&반드시유지해야할떄 , 이미 공중 , 
+        if (!jumpRequested)
+            return;
+
+
+    }
+    private void Running()
+    {
+        if (!running)
+            return;
+
     }
     private void MoveWASD()
     {
-        float hor = Input.GetAxisRaw("Horizontal");
-        float ver = Input.GetAxisRaw("Vertical");
-
-        Vector3 direction = new Vector3(hor, 0, ver).normalized;
+        Vector3 direction = transform.TransformDirection(new Vector3(moveInput.x, 0, moveInput.y).normalized);
         Vector3 horizontalVelocity = new Vector3(rb.linearVelocity.x, 0, rb.linearVelocity.z);
 
-        if (horizontalVelocity.sqrMagnitude < Mathf.Pow(maxSpeed, 2) + extraMaxCap)
-        {
-            rb.AddForce(direction * speed * Time.fixedDeltaTime, ForceMode.Impulse);
+        float currentMax = maxSpeed + Mathf.Max(extraMax, 0f);
+        Vector3 targetVelocity = direction * currentMax;
+        float rate = direction == Vector3.zero ? deceleration : acceleration;
 
-            if (Mathf.Abs(rb.linearVelocity.x) > Mathf.Abs(direction.x * maxSpeed))
-            {
-                Vector3 velocity = rb.linearVelocity;
-                velocity.Scale(new Vector3(0.8f, 1f, 1f));
-                rb.linearVelocity = velocity;
-            }
-            if (Mathf.Abs(rb.linearVelocity.z) > Mathf.Abs(direction.z * maxSpeed))
-            {
-                Vector3 velocity = rb.linearVelocity;
-                velocity.Scale(new Vector3(1f, 1f, 0.8f));
-                rb.linearVelocity = velocity;
-            }
+        Vector3 newHorizontal = Vector3.MoveTowards(horizontalVelocity, targetVelocity, rate * Time.fixedDeltaTime);
+        rb.linearVelocity = new Vector3(newHorizontal.x, rb.linearVelocity.y, newHorizontal.z);
 
-            if (rb.linearVelocity.x * hor < 0)
-                rb.AddForce(hor * Vector3.right * speed * Time.fixedDeltaTime, ForceMode.Impulse);
-            if (rb.linearVelocity.z * ver < 0)
-                rb.AddForce(ver * Vector3.forward * speed * Time.fixedDeltaTime, ForceMode.Impulse);
-        }
-
-        if (hor == 0)
-            rb.linearVelocity = new Vector3(rb.linearVelocity.x * stopDegree, rb.linearVelocity.y, rb.linearVelocity.z);
-        if (ver == 0)
-            rb.linearVelocity = new Vector3(rb.linearVelocity.x, rb.linearVelocity.y, rb.linearVelocity.z * stopDegree);
-
-        curSpeed = rb.linearVelocity.magnitude;
+        curSpeed = newHorizontal.magnitude;
         speedSlider.value = curSpeed;
-    }
-
-    private void SetMaxCap()
-    {
-        if (extraMax > 0)
-            extraMax -= extraMaxCap * Time.deltaTime;
-
-        if ((Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.S)) && (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.D)))
-            extraMax = extraMaxCap;
-
-        if ((Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.D)) && (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.S)))
-            extraMax = extraMaxCap;
     }
 }
