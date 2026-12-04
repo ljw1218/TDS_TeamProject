@@ -2,11 +2,22 @@ using UnityEngine;
 
 public class MouseLook : MonoBehaviour
 {
+    public static MouseLook instance;
     [SerializeField] Transform playerBody;
     [SerializeField] float sensitivity = 2f;
     [SerializeField] float maxPitch = 85f;
 
     float pitch; // 위아래 각도 누적값
+
+    void Awake()
+    {
+        if (instance == null)
+            instance = this;
+        else
+        {
+            Destroy(this.gameObject);
+        }
+    }
 
     void Start()
     {

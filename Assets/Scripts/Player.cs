@@ -1,34 +1,50 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 public class Player : MonoBehaviour
 {
+    public static Player instance;
     [Header("표시")]
     [SerializeField] private Slider speedSlider;
 
+    [Header("속도")]
     [SerializeField] private float acceleration = 10f;  // 가속 (초당 속도 증가량)
     [SerializeField] private float deceleration = 3f;  // 키 뗐을 때 감속
     [SerializeField] private float maxWalkSpeed = 5f;
-    [SerializeField] private float maxSpeed = 10f; // 낙하 또는 내리막일때를 포함한 최종 맥스
+    [SerializeField] private float maxSpeed = 15f; // 낙하 또는 내리막일때를 포함한 최종 맥스
     [SerializeField] private float extraMax = 0f;
     [SerializeField] private float extraMaxCap = 3f;
-    [SerializeField] private float jumpPower = 5f;
 
-    public enum State { Stand, Jump, Crouch, Slide}
+    [Header("움직임")]
+    [SerializeField] private float jumpPower = 5f;
+    [SerializeField] private float standHeight = 2f, standCamY = 0.3f;
+    [SerializeField] private float crouchHeight = 1.4f, crouchCamY = -0.1f;
+    [SerializeField] private float slideHeight = 0.8f, slideCamY = -0.5f;
+
+
+    public enum State { Stand, Jump, Crouch, Slide, Wall }
 
     public Rigidbody rb { get; private set; }
+    public CapsuleCollider coll {  get; private set; }
     public float curSpeed;
 
     private Vector2 moveInput;
-    private bool jumpRequested;
-    private bool jumping = false;
-    private bool sitRequested;
-    private bool sitting;
     private bool running;
+    private bool slidePressed;
+    private State state;
+    private MouseLook camView;
 
     private void Awake()
     {
+        if (instance == null)
+            instance = this;
+        else
+        {
+            Destroy(this.gameObject);
+        }
         rb = transform.GetComponent<Rigidbody>();
+        coll = transform.GetComponent<CapsuleCollider>();
     }
 
     void Update()
@@ -40,40 +56,90 @@ public class Player : MonoBehaviour
     void FixedUpdate()
     {
         MoveWASD();
-        JumpSequence();
+        //JumpSequence();
     }
 
+    void Start()
+    {
+        state = State.Stand;
+        camView = MouseLook.instance;
+    }
     private void ReadInput()
     {
         moveInput = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
-        if (Input.GetKeyDown(KeyCode.Space))
-            jumpRequested = true;
-        if(Input.GetKeyDown(KeyCode.LeftControl))
-            sitRequested = true;
-        if (Input.GetKeyDown(KeyCode.LeftShift))
-            running = true;
-        if (Input.GetKeyUp(KeyCode.LeftShift))
-            running = false;
+
+        //if (Input.GetKeyDown(KeyCode.Space))
+        //    jumpRequested = true;
+        //if (Input.GetKeyDown(KeyCode.C))
+        //    sitRequested = true;
+        //if (Input.GetKeyDown(KeyCode.LeftShift))
+        //    running = true;
+        //if (Input.GetKeyUp(KeyCode.LeftShift))
+        //    running = false;
 
     }
-    private void JumpSequence()
+    public void JumpSequence(InputAction.CallbackContext context)
     {
-        //슬라이딩&&반드시유지해야할떄 , 이미 공중 , 
-        if (!jumpRequested || jumping)
+        if (state == State.Jump)
             return;
         
-        jumpRequested = false;
+        state = State.Jump;
         rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
         rb.AddForce(Vector3.up * jumpPower, ForceMode.Impulse);
     }
-    
+    public void RunSequence(InputAction.CallbackContext context)
+    {
+        if (state == State.Crouch)
+            return;
+
+        running = context.ReadValueAsButton() ? true : false;
+    }
+
+    public void Slide_Crouch(InputAction.CallbackContext context)
+    {
+        if (context.started)
+            return;
+        switch(state)
+        {
+            case State.Stand:
+                if (context.canceled)
+                    return;
+                if (running)
+                {
+                    state = State.Slide;
+                    slidePressed = true;
+                    SetY(slideCamY, slideHeight);
+                }
+                else
+                {
+                    state = State.Crouch;
+                    SetY(crouchCamY, crouchHeight);
+                }
+                break;
+            case State.Crouch:
+                if (context.canceled)
+                    return;
+                SetY(standCamY,standHeight);
+                state = State.Stand;
+                break;
+            case State.Slide:
+                if (context.canceled)
+                    slidePressed = false;
+                break;
+            default:
+                break;
+        }
+
+    }
     private void MoveWASD()
     {
         Vector3 direction = transform.TransformDirection(new Vector3(moveInput.x, 0, moveInput.y).normalized);
         Vector3 horizontalVelocity = new Vector3(rb.linearVelocity.x, 0, rb.linearVelocity.z);
         int runFactor = running ? 2 : 1;
+        if (state == State.Crouch)
+            runFactor = 1;
 
-        float currentMax = (maxWalkSpeed + Mathf.Max(extraMax, 0f)) * runFactor;
+        float currentMax = slidePressed ? maxSpeed : (maxWalkSpeed + Mathf.Max(extraMax, 0f)) * runFactor;
         Vector3 targetVelocity = direction * currentMax;
         float rate = direction == Vector3.zero ? deceleration : acceleration;
 
@@ -81,8 +147,13 @@ public class Player : MonoBehaviour
         rb.linearVelocity = new Vector3(newHorizontal.x, rb.linearVelocity.y, newHorizontal.z);
 
         curSpeed = newHorizontal.magnitude;
-        
-        speedSlider.value = curSpeed;
+        if(curSpeed <= maxWalkSpeed*2 && state == State.Slide)
+        {
+            state = State.Stand;
+            SetY(standCamY, standHeight);
+        }
+
+        speedSlider.value = curSpeed / maxSpeed;
     }
 
     private void SetMaxCap()
@@ -97,19 +168,47 @@ public class Player : MonoBehaviour
             extraMax = extraMaxCap;
     }
 
+    private void SetY(float camY,float collY)
+    {
+        Vector3 pos = camView.transform.position;
+        pos.y = standCamY;
+        camView.transform.position = pos;
+
+        float coll_Center = collY / 2 - 1;
+        Vector3 capPos = new Vector3(0, coll_Center, 0);
+        coll.center = capPos;
+        coll.height = collY;
+
+    }
     private void OnCollisionEnter(Collision collision)
     {
-        if(collision.transform.CompareTag(Define.strGrounTag))
+        if (collision.transform.CompareTag(Define.strGrounTag))
         {
-            jumping = false;
+            state = State.Slide;
         }
     }
 
     private void OnCollisionExit(Collision collision)
     {
         if (collision.transform.CompareTag(Define.strGrounTag))
-        { 
-            jumping = true;
+        {
+            state = State.Jump;
         }
     }
+
+    //public void KeyEvent(InputAction.CallbackContext context) //context.started,performed,canceled 순으로 keydown,key,keyup
+    //{
+    //    switch (context.action.name)
+    //    {
+    //        case Define.inputKeySpace:
+    //            JumpSequence();
+    //            break;
+    //        case Define.inputKeyLShift:
+    //            RunSequence(context.ReadValueAsButton());
+    //            break;
+    //        case Define.inputKeyC:
+    //            Slide_Crouch(context);
+    //            break;
+    //    }
+    //}
 }
