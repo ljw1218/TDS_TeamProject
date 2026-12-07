@@ -1,9 +1,13 @@
+
 using UnityEngine;
 
 public class ObjectRotation : MonoBehaviour
 {
     [Header("회전 설정")]
     [SerializeField] private float rotationSpeed = 3f;
+
+    [Header("각도 설정")]
+    [SerializeField] private float snapAngle = 45f;
 
     private bool isRotationActive;
     private bool isConfirmed;
@@ -15,10 +19,28 @@ public class ObjectRotation : MonoBehaviour
         isConfirmed = false;
     }
 
-    // 회전 확정
-    public void ConfirmRotation()
+    // 가장 가까운 각도로 정렬
+    private float SnapToAngle(float angle)
     {
+        return Mathf.Round(angle / snapAngle) * snapAngle;
+    }
+
+    // X, Y, Z축을 각각 45도 단위로 정렬
+    private void ConfirmRotation()
+    {
+        Vector3 currentRotation = transform.eulerAngles;
+
+        Vector3 snappedRotation = new Vector3(
+            SnapToAngle(currentRotation.x),
+            SnapToAngle(currentRotation.y),
+            SnapToAngle(currentRotation.z)
+        );
+
+        transform.rotation = Quaternion.Euler(snappedRotation);
+
         isConfirmed = true;
+
+        Debug.Log("회전 확정: " + snappedRotation);
     }
 
     // 회전 재개
@@ -39,7 +61,7 @@ public class ObjectRotation : MonoBehaviour
         if (!isRotationActive)
             return;
 
-        // 이미 확정된 상태
+        // 확정된 상태
         if (isConfirmed)
         {
             if (Input.GetMouseButtonDown(1))
