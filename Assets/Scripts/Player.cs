@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -15,6 +16,7 @@ public class Player : MonoBehaviour
     [SerializeField] private float maxSpeed = 15f; // 낙하 또는 내리막일때를 포함한 최종 맥스
     [SerializeField] private float extraMax = 0f;
     [SerializeField] private float extraMaxCap = 3f;
+    [SerializeField] private float camLerpTime = 0.3f;
 
     [Header("움직임")]
     [SerializeField] private float jumpPower = 5f;
@@ -31,9 +33,11 @@ public class Player : MonoBehaviour
 
     private Vector2 moveInput;
     private bool running;
+    private bool sliding;
     private bool slidePressed;
     private State state;
     private MouseLook camView;
+    private Coroutine camYRoutine;
 
     private void Awake()
     {
@@ -147,13 +151,16 @@ public class Player : MonoBehaviour
         rb.linearVelocity = new Vector3(newHorizontal.x, rb.linearVelocity.y, newHorizontal.z);
 
         curSpeed = newHorizontal.magnitude;
-        if(curSpeed <= maxWalkSpeed*2 && state == State.Slide)
+        if(curSpeed <= maxWalkSpeed*2 && state == State.Slide && sliding)
         {
+            sliding = false;
             state = State.Stand;
             SetY(standCamY, standHeight);
         }
 
         speedSlider.value = curSpeed / maxSpeed;
+        if (curSpeed > maxWalkSpeed * 2)
+            sliding = true;
     }
 
     private void SetMaxCap()
@@ -170,15 +177,33 @@ public class Player : MonoBehaviour
 
     private void SetY(float camY,float collY)
     {
-        Vector3 pos = camView.transform.position;
-        pos.y = standCamY;
-        camView.transform.position = pos;
+        if (camYRoutine != null)
+            StopCoroutine(camYRoutine);
+        camYRoutine = StartCoroutine(LerpCamY(camY));
+       
+        //위에는 캠 아래는 콜라이더
 
         float coll_Center = collY / 2 - 1;
         Vector3 capPos = new Vector3(0, coll_Center, 0);
         coll.center = capPos;
         coll.height = collY;
 
+    }
+
+    private IEnumerator LerpCamY(float targetY)
+    {
+        Vector3 start = camView.transform.localPosition;
+        Vector3 end = new Vector3(start.x, targetY, start.z);
+        float t = 0f;
+
+        while(t < 1f)
+        {
+            t += Time.deltaTime / camLerpTime;
+            camView.transform.localPosition = Vector3.Lerp(start, end, t);
+            yield return null;
+        }
+        camView.transform.localPosition = end;
+        camYRoutine = null;
     }
     private void OnCollisionEnter(Collision collision)
     {
