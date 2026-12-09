@@ -40,7 +40,7 @@ public class Player : MonoBehaviour
     private Vector2 moveInput;
     private bool running;
     private bool sliding;
-    private State state;
+    public State state {  get; private set; }
     private MouseLook camView;
     private Coroutine camYRoutine;
 
@@ -155,9 +155,10 @@ public class Player : MonoBehaviour
     {
         if(state == State.Hang)
         {
-            if (moveInput.y >= 0)
+            rb.linearVelocity = Vector3.zero;
+            if (moveInput.y >= 0 || moveInput.x != 0)
                 return;
-
+            
             rb.useGravity = true;
             ChangeToJump();
             return;

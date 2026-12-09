@@ -25,6 +25,8 @@ public class MouseLook : MonoBehaviour
     }
     void Update()
     {
+        if (Player.instance.state == Player.State.Hang)
+            return;
         HandleCursorLock();
         if (Cursor.lockState != CursorLockMode.Locked) 
             return; // 커서가 풀려 있으면 시점 고정
