@@ -1,218 +1,476 @@
+
 using UnityEngine;
 
 public class RotationSystem : MonoBehaviour
 {
-    [Header("카메라 설정")]
+    private enum InteractionState
+    {
+        None,
+        FreeCamera,
+        ObjectRotation
+    }
+
+    [Header("━━━━ 카메라 연결 ━━━━")]
+    [Tooltip("기존 MouseLook이 붙어 있는 CameraObject")]
     [SerializeField] private Transform cameraObject;
+
+    [Tooltip("Main Camera")]
     [SerializeField] private Camera mainCamera;
 
-    [Header("카메라 거리 설정")]
+    [Header("━━━━ UI 연결 ━━━━")]
+    [Tooltip("조작키 안내 UI")]
+    [SerializeField] private RotationGuideUI rotationGuideUI;
+
+    [Header("━━━━ 상호작용 키 설정 ━━━━")]
+    [Tooltip("레버 상호작용 키")]
+    [SerializeField] private KeyCode interactionKey = KeyCode.E;
+
+    [Tooltip("상호작용 종료 키")]
+    [SerializeField] private KeyCode exitKey = KeyCode.Escape;
+
+    [Tooltip("물체 회전 초기화 키")]
+    [SerializeField] private KeyCode resetKey = KeyCode.Q;
+
+    [Tooltip("회전 확정 키")]
+    [SerializeField] private KeyCode confirmKey = KeyCode.Mouse0;
+
+    [Tooltip("물체 회전 모드 진입 키")]
+    [SerializeField] private KeyCode rotationModeKey = KeyCode.Mouse1;
+
+    [Header("━━━━ 자유 카메라 이동 키 ━━━━")]
+    [Tooltip("카메라 앞으로 이동")]
+    [SerializeField] private KeyCode forwardKey = KeyCode.W;
+
+    [Tooltip("카메라 뒤로 이동")]
+    [SerializeField] private KeyCode backwardKey = KeyCode.S;
+
+    [Tooltip("카메라 왼쪽 이동")]
+    [SerializeField] private KeyCode leftKey = KeyCode.A;
+
+    [Tooltip("카메라 오른쪽 이동")]
+    [SerializeField] private KeyCode rightKey = KeyCode.D;
+
+    [Tooltip("카메라 위로 이동")]
+    [SerializeField] private KeyCode upKey = KeyCode.Space;
+
+    [Tooltip("카메라 아래로 이동")]
+    [SerializeField] private KeyCode downKey = KeyCode.LeftControl;
+
+    [Header("━━━━ 자유 카메라 설정 ━━━━")]
+    [Tooltip("카메라 이동 속도")]
+    [SerializeField] private float cameraMoveSpeed = 5f;
+
+    [Tooltip("카메라 마우스 감도")]
+    [SerializeField] private float cameraLookSensitivity = 2f;
+
+    [Tooltip("물체와 카메라 사이의 거리 배율")]
     [SerializeField] private float cameraDistanceMultiplier = 1.5f;
+
+    [Tooltip("카메라 높이 보정값")]
     [SerializeField] private float cameraHeightOffset = 0.5f;
 
+    private InteractionState currentState = InteractionState.None;
+
     private Player currentPlayer;
-    private MouseLook mouseLook;
-    private Transform currentTarget;
+    private Rigidbody playerRigidbody;
+    private MouseLook playerMouseLook;
+
     private ObjectRotation objectRotation;
+    private Transform targetObject;
 
     private Transform originalCameraParent;
     private Vector3 originalCameraLocalPosition;
     private Quaternion originalCameraLocalRotation;
 
-    private Rigidbody playerRigidbody;
-    private bool originalIsKinematic;
+    private bool originalPlayerEnabled;
+    private bool originalMouseLookEnabled;
+    private bool originalRigidbodyKinematic;
+
     private Vector3 originalVelocity;
     private Vector3 originalAngularVelocity;
 
-    private bool isRotationMode;
+    private float cameraPitch;
+    private float cameraYaw;
 
-    public bool IsRotationMode => isRotationMode;
+    public KeyCode InteractionKey => interactionKey;
 
     private void Update()
     {
-        if (!isRotationMode)
+        if (currentState == InteractionState.None)
             return;
 
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (Input.GetKeyDown(exitKey))
         {
-            ExitRotationMode();
+            ExitInteraction();
+            return;
+        }
+
+        switch (currentState)
+        {
+            case InteractionState.FreeCamera:
+                HandleFreeCamera();
+                break;
+
+            case InteractionState.ObjectRotation:
+                HandleObjectRotation();
+                break;
         }
     }
 
-    public void EnterRotationMode(Player player, Transform target)
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // 상호작용 시작
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    public void EnterInteraction(Player player, Transform target)
     {
-        if (isRotationMode)
+        if (currentState != InteractionState.None)
             return;
 
-        if (player == null || target == null)
+        if (!ValidateReferences(player, target))
             return;
 
-        if (cameraObject == null || mainCamera == null)
+        SavePlayerState();
+        SaveCameraState();
+
+        DisablePlayerControl();
+
+        cameraObject.SetParent(null, true);
+
+        SetCameraToTarget();
+
+        cameraPitch = NormalizeAngle(cameraObject.eulerAngles.x);
+        cameraYaw = NormalizeAngle(cameraObject.eulerAngles.y);
+
+        currentState = InteractionState.FreeCamera;
+
+        rotationGuideUI?.ShowFreeCameraGuide();
+
+        LockCursor();
+
+        Debug.Log("레버 상호작용 시작");
+    }
+
+    private bool ValidateReferences(Player player, Transform target)
+    {
+        if (player == null || target == null || cameraObject == null)
         {
-            Debug.LogError("RotationSystem: 카메라 참조가 연결되지 않았습니다.");
-            return;
+            Debug.LogWarning(
+                "플레이어, 회전 대상 또는 CameraObject가 연결되지 않았습니다."
+            );
+
+            return false;
         }
 
-        objectRotation = target.GetComponent<ObjectRotation>();
-
-        if (objectRotation == null)
+        if (player.rb == null)
         {
-            Debug.LogError("회전 대상에 ObjectRotation 컴포넌트가 없습니다.");
-            return;
+            Debug.LogWarning("플레이어 Rigidbody를 찾을 수 없습니다.");
+            return false;
+        }
+
+        ObjectRotation rotation = target.GetComponent<ObjectRotation>();
+
+        if (rotation == null)
+        {
+            Debug.LogWarning("회전 대상에 ObjectRotation이 없습니다.");
+            return false;
         }
 
         currentPlayer = player;
-        currentTarget = target;
+        playerRigidbody = player.rb;
+        targetObject = target;
+        objectRotation = rotation;
 
-        mouseLook = currentPlayer.GetComponentInChildren<MouseLook>();
+        playerMouseLook =
+            cameraObject.GetComponentInChildren<MouseLook>(true);
 
-        // 카메라 원래 위치 저장
+        return true;
+    }
+
+    private void SavePlayerState()
+    {
+        originalPlayerEnabled = currentPlayer.enabled;
+
+        originalRigidbodyKinematic = playerRigidbody.isKinematic;
+        originalVelocity = playerRigidbody.linearVelocity;
+        originalAngularVelocity = playerRigidbody.angularVelocity;
+
+        if (playerMouseLook != null)
+            originalMouseLookEnabled = playerMouseLook.enabled;
+    }
+
+    private void SaveCameraState()
+    {
         originalCameraParent = cameraObject.parent;
         originalCameraLocalPosition = cameraObject.localPosition;
         originalCameraLocalRotation = cameraObject.localRotation;
+    }
 
-        // 플레이어 조작 중지
+    private void DisablePlayerControl()
+    {
         currentPlayer.enabled = false;
+        playerRigidbody.isKinematic = true;
 
-        // 플레이어 물리 일시 정지
-        playerRigidbody = currentPlayer.rb;
+        if (playerMouseLook != null)
+            playerMouseLook.enabled = false;
+    }
 
-        if (playerRigidbody != null)
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // 자유 카메라 모드
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    private void HandleFreeCamera()
+    {
+        if (Input.GetKeyDown(rotationModeKey))
         {
-            originalIsKinematic = playerRigidbody.isKinematic;
-            originalVelocity = playerRigidbody.linearVelocity;
-            originalAngularVelocity = playerRigidbody.angularVelocity;
-
-            playerRigidbody.isKinematic = true;
+            EnterObjectRotationMode();
+            return;
         }
 
-        // 기존 마우스 시점 조작 중지
-        if (mouseLook != null)
-        {
-            mouseLook.enabled = false;
-        }
+        MoveCamera();
+        RotateCamera();
+    }
 
-        // 카메라를 플레이어에게서 분리
-        cameraObject.SetParent(null, true);
+    private void MoveCamera()
+    {
+        float horizontal = GetAxisInput(leftKey, rightKey);
+        float vertical = GetAxisInput(backwardKey, forwardKey);
+        float height = GetAxisInput(downKey, upKey);
 
-        // 회전 대상 바라보기
-        SetCameraToTarget();
+        Vector3 direction =
+            cameraObject.right * horizontal +
+            cameraObject.forward * vertical +
+            Vector3.up * height;
 
-        // 대상 회전 활성화
+        if (direction.sqrMagnitude > 1f)
+            direction.Normalize();
+
+        cameraObject.position +=
+            direction * cameraMoveSpeed * Time.deltaTime;
+    }
+
+    private float GetAxisInput(KeyCode negativeKey, KeyCode positiveKey)
+    {
+        float value = 0f;
+
+        if (Input.GetKey(negativeKey))
+            value -= 1f;
+
+        if (Input.GetKey(positiveKey))
+            value += 1f;
+
+        return value;
+    }
+
+    private void RotateCamera()
+    {
+        float mouseX =
+            Input.GetAxis("Mouse X") * cameraLookSensitivity;
+
+        float mouseY =
+            Input.GetAxis("Mouse Y") * cameraLookSensitivity;
+
+        cameraYaw += mouseX;
+        cameraPitch -= mouseY;
+
+        cameraPitch = Mathf.Clamp(cameraPitch, -85f, 85f);
+
+        cameraObject.rotation = Quaternion.Euler(
+            cameraPitch,
+            cameraYaw,
+            0f
+        );
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // 물체 회전 모드
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    private void EnterObjectRotationMode()
+    {
         objectRotation.BeginRotation();
 
-        isRotationMode = true;
+        currentState = InteractionState.ObjectRotation;
 
-        Cursor.lockState = CursorLockMode.Locked;
-        Cursor.visible = false;
+        rotationGuideUI?.ShowRotationGuide();
 
-        Debug.Log("회전 모드 진입");
+        Debug.Log("물체 회전 모드 진입");
     }
+
+    private void HandleObjectRotation()
+    {
+        if (Input.GetKeyDown(resetKey))
+        {
+            objectRotation.ResetRotation();
+            return;
+        }
+
+        if (Input.GetKeyDown(confirmKey))
+        {
+            ConfirmObjectRotation();
+            return;
+        }
+
+        RotateTargetObject();
+    }
+
+    private void RotateTargetObject()
+    {
+        float mouseX = Input.GetAxis("Mouse X");
+        float mouseY = Input.GetAxis("Mouse Y");
+        float scroll = Input.GetAxis("Mouse ScrollWheel");
+
+        objectRotation.RotateObject(mouseX, mouseY, scroll);
+    }
+
+    private void ConfirmObjectRotation()
+    {
+        objectRotation.ConfirmRotation();
+        objectRotation.EndRotation();
+
+        currentState = InteractionState.FreeCamera;
+
+        rotationGuideUI?.ShowFreeCameraGuide();
+
+        Debug.Log("회전 확정 및 자유 카메라 모드 복귀");
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // 카메라 초기 배치
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
     private void SetCameraToTarget()
     {
         Bounds bounds = GetTargetBounds();
 
         float radius = bounds.extents.magnitude;
+        float distance = radius * cameraDistanceMultiplier;
 
-        float fov = mainCamera.fieldOfView;
-        float distance = radius / Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
+        if (mainCamera != null)
+        {
+            float halfFov =
+                mainCamera.fieldOfView * 0.5f * Mathf.Deg2Rad;
 
-        distance *= cameraDistanceMultiplier;
+            distance =
+                radius / Mathf.Tan(halfFov) * cameraDistanceMultiplier;
+        }
 
-        Vector3 direction = new Vector3(1f, 0.5f, -1f).normalized;
+        Vector3 direction =
+            new Vector3(1f, 0.5f, -1f).normalized;
 
-        Vector3 cameraPosition =
+        cameraObject.position =
             bounds.center +
             direction * distance +
             Vector3.up * cameraHeightOffset;
 
-        cameraObject.position = cameraPosition;
-
-        cameraObject.rotation =
-            Quaternion.LookRotation(bounds.center - cameraPosition);
+        cameraObject.LookAt(bounds.center);
     }
 
     private Bounds GetTargetBounds()
     {
         Renderer[] renderers =
-            currentTarget.GetComponentsInChildren<Renderer>();
+            targetObject.GetComponentsInChildren<Renderer>();
 
         if (renderers.Length > 0)
         {
             Bounds bounds = renderers[0].bounds;
 
             for (int i = 1; i < renderers.Length; i++)
-            {
                 bounds.Encapsulate(renderers[i].bounds);
-            }
 
             return bounds;
         }
 
-        Collider targetCollider =
-            currentTarget.GetComponentInChildren<Collider>();
+        Collider[] colliders =
+            targetObject.GetComponentsInChildren<Collider>();
 
-        if (targetCollider != null)
+        if (colliders.Length > 0)
         {
-            return targetCollider.bounds;
+            Bounds bounds = colliders[0].bounds;
+
+            for (int i = 1; i < colliders.Length; i++)
+                bounds.Encapsulate(colliders[i].bounds);
+
+            return bounds;
         }
 
-        return new Bounds(currentTarget.position, Vector3.one);
+        return new Bounds(targetObject.position, Vector3.one);
     }
 
-    public void ExitRotationMode()
+    private float NormalizeAngle(float angle)
     {
-        if (!isRotationMode)
+        if (angle > 180f)
+            angle -= 360f;
+
+        return angle;
+    }
+
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    // 상호작용 종료 및 상태 복구
+    // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+    private void ExitInteraction()
+    {
+        if (objectRotation != null)
+            objectRotation.EndRotation();
+
+        RestoreCamera();
+        RestorePlayer();
+
+        rotationGuideUI?.HideGuide();
+
+        currentState = InteractionState.None;
+
+        ClearReferences();
+
+        LockCursor();
+
+        Debug.Log("레버 상호작용 종료");
+    }
+
+    private void RestoreCamera()
+    {
+        if (cameraObject == null)
             return;
 
-        // 대상 회전 중지
-        if (objectRotation != null)
-        {
-            objectRotation.EndRotation();
-        }
-
-        // 카메라 원래 부모 복구
-        cameraObject.SetParent(originalCameraParent, false);
+        cameraObject.SetParent(originalCameraParent);
 
         cameraObject.localPosition = originalCameraLocalPosition;
         cameraObject.localRotation = originalCameraLocalRotation;
+    }
 
-        // 플레이어 Rigidbody 복구
+    private void RestorePlayer()
+    {
         if (playerRigidbody != null)
         {
-            playerRigidbody.isKinematic = originalIsKinematic;
+            playerRigidbody.isKinematic = originalRigidbodyKinematic;
 
-            if (!originalIsKinematic)
+            if (!originalRigidbodyKinematic)
             {
                 playerRigidbody.linearVelocity = originalVelocity;
                 playerRigidbody.angularVelocity = originalAngularVelocity;
             }
         }
 
-        // 플레이어 조작 복구
         if (currentPlayer != null)
-        {
-            currentPlayer.enabled = true;
-        }
+            currentPlayer.enabled = originalPlayerEnabled;
 
-        // 기존 마우스 시점 조작 복구
-        if (mouseLook != null)
-        {
-            mouseLook.enabled = true;
-        }
+        if (playerMouseLook != null)
+            playerMouseLook.enabled = originalMouseLookEnabled;
+    }
 
-        isRotationMode = false;
-
+    private void ClearReferences()
+    {
         currentPlayer = null;
-        currentTarget = null;
         playerRigidbody = null;
-        mouseLook = null;
-        objectRotation = null;
+        playerMouseLook = null;
 
+        objectRotation = null;
+        targetObject = null;
+    }
+
+    private void LockCursor()
+    {
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
-
-        Debug.Log("회전 모드 종료");
     }
 }
