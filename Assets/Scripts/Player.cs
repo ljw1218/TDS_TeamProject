@@ -156,11 +156,12 @@ public class Player : MonoBehaviour
         if(state == State.Hang)
         {
             rb.linearVelocity = Vector3.zero;
-            if (moveInput.y >= 0 || moveInput.x != 0)
-                return;
-            
-            rb.useGravity = true;
-            ChangeToJump();
+            if (moveInput.y < 0)
+            {
+                rb.useGravity = true;
+                transform.position += -0.5f * transform.forward.normalized;
+                ChangeToJump();
+            }
             return;
         }
         Vector3 direction = transform.TransformDirection(new Vector3(moveInput.x, 0, moveInput.y).normalized);
