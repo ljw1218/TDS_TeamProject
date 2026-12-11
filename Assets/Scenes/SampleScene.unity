@@ -133,7 +133,7 @@ GameObject:
   - component: {fileID: 26742281}
   m_Layer: 6
   m_Name: Cube
-  m_TagString: Wall
+  m_TagString: Ground
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -1004,7 +1004,7 @@ GameObject:
   - component: {fileID: 1445130762}
   m_Layer: 6
   m_Name: Cube (1)
-  m_TagString: Untagged
+  m_TagString: Ground
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -1096,7 +1096,7 @@ Transform:
   m_GameObject: {fileID: 1445130761}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 10, y: 1.5, z: 2}
+  m_LocalPosition: {x: 10, y: 2, z: 2}
   m_LocalScale: {x: 10, y: 1, z: 2}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1304,11 +1304,12 @@ MonoBehaviour:
   standCamY: 0.3
   crouchHeight: 1.4
   crouchCamY: -0.1
-  slideHeight: 0.8
+  slideHeight: 1.4
   slideCamY: -0.5
   reach: 0.5
   grabRange: 0.2
   airMat: {fileID: 13400000, guid: ee26b24b9f9c2ef468c9dc29f232df95, type: 2}
+  maxWallJumpAngle: 40
   curSpeed: 0
 --- !u!1 &1939587160
 GameObject:

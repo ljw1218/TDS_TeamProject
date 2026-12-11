@@ -1,4 +1,5 @@
 using System.Collections;
+using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -23,12 +24,13 @@ public class Player : MonoBehaviour
     [SerializeField] private float jumpPower = 5f;
     [SerializeField] private float standHeight = 2f, standCamY = 0.3f;
     [SerializeField] private float crouchHeight = 1.4f, crouchCamY = -0.1f;
-    [SerializeField] private float slideHeight = 0.8f, slideCamY = -0.5f;
+    [SerializeField] private float slideHeight = 1.4f, slideCamY = -0.5f;
     [SerializeField] private float reach = 0.5f;
     [SerializeField] private float grabRange = 0.2f;
 
     [Header("기타")]
     [SerializeField] private PhysicsMaterial airMat;
+    [SerializeField] private float maxWallJumpAngle = 40f;
 
 
     public enum State { Stand, Jump, Crouch, Slide, Hang }
@@ -40,9 +42,14 @@ public class Player : MonoBehaviour
     private Vector2 moveInput;
     private bool running;
     private bool sliding;
+    private bool isTouchingWall;
+    private bool isGround;
     public State state {  get; private set; }
     private MouseLook camView;
     private Coroutine camYRoutine;
+    private Collider currentWall;
+    private Collider lastJumpedWall;
+    private Vector3 currentWallNormal;
 
     private void Awake()
     {
@@ -58,6 +65,7 @@ public class Player : MonoBehaviour
 
     void Update()
     {
+        isGround = (state != State.Jump && state != State.Hang) ? true : false;
         ReadInput();
         SetMaxCap();
     }
@@ -99,16 +107,51 @@ public class Player : MonoBehaviour
 
             transform.position = ledgePoint + wallNoraml * coll.radius - Vector3.up * 0.2f;
             state = State.Hang;
+            lastJumpedWall = null;
+        }
+    }
+    private void WallJump()
+    {
+        if (lastJumpedWall == currentWall)  
+            return;
+
+        Vector3 fwd = camView.transform.forward;
+        fwd.y = 0;
+        fwd.Normalize();
+
+        Vector3 toWall = -1 * currentWallNormal;
+        toWall.y = 0;
+        toWall.Normalize();
+
+        if(Vector3.Dot(fwd,toWall) >= Mathf.Cos(maxWallJumpAngle*Mathf.Deg2Rad))
+        {
+            transform.position += -0.35f * transform.forward.normalized;
+            rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+            rb.AddForce(Vector3.up * jumpPower - toWall, ForceMode.Impulse);
+            Debug.Log(rb.linearVelocity);
+            lastJumpedWall = currentWall;
+            if (state == State.Hang)
+            {
+                rb.useGravity = true;
+                ChangeToJump();
+            }
         }
     }
     public void JumpSequence(InputAction.CallbackContext context)
     {
-        if (state == State.Jump)
+        if(isTouchingWall)
+        {
+            if (!context.performed)
+                return;
+            WallJump();
+            return;
+        }
+        else if (state == State.Jump)
             return;
 
-        ChangeToJump();
         rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
         rb.AddForce(Vector3.up * jumpPower, ForceMode.Impulse);
+        ChangeToJump();
     }
     public void RunSequence(InputAction.CallbackContext context)
     {
@@ -142,8 +185,11 @@ public class Player : MonoBehaviour
             case State.Crouch:
                 if (context.canceled)
                     return;
-                SetY(standCamY,standHeight);
-                state = State.Stand;
+                if (CheckCanStand())
+                {
+                    SetY(standCamY, standHeight);
+                    state = State.Stand;
+                }
                 break;
             
             default:
@@ -153,7 +199,7 @@ public class Player : MonoBehaviour
     }
     private void MoveWASD()
     {
-        if(state == State.Hang)
+        if (state == State.Hang)
         {
             rb.linearVelocity = Vector3.zero;
             if (moveInput.y < 0)
@@ -182,15 +228,31 @@ public class Player : MonoBehaviour
         curSpeed = newHorizontal.magnitude;
         if(curSpeed < maxWalkSpeed && state == State.Slide && sliding)
         {
+            bool canStand = CheckCanStand();
             sliding = false;
-            state = State.Stand;
-            SetY(standCamY, standHeight);
+            if (canStand)
+            {
+                state = State.Stand;
+                SetY(standCamY, standHeight);
+            }
+            else
+            {
+                state = State.Crouch;
+                SetY(crouchCamY, crouchHeight);
+            }
         }
 
         speedSlider.value = curSpeed / maxSpeed;
         
     }
+    private bool CheckCanStand()
+    {
+        float h = standHeight - crouchHeight;
+        Vector3 center = transform.position + Vector3.up * (crouchHeight / 2 + h * 0.5f);
+        Vector3 halfExtents = new Vector3(coll.radius, h * 0.5f, coll.radius);
 
+        return !Physics.CheckBox(center, halfExtents, transform.rotation, hangMask, QueryTriggerInteraction.Ignore);
+    }
     private void SetMaxCap()
     {
         if (extraMax > 0)
@@ -268,15 +330,46 @@ public class Player : MonoBehaviour
 
     private void ChangeToJump()
     {
+        SetY(standCamY, standHeight);
         state = State.Jump;
         coll.sharedMaterial = airMat;
+    }
+    private bool Check_Collision_Wall(Collision coll)
+    {
+        foreach(var c in coll.contacts)
+        {
+            float angle = Vector3.Angle(c.normal, Vector3.up);
+            if(angle <= 45)
+            {
+                //바닥
+                return false;
+            }
+            else if(angle > 70f && angle < 110f)
+            {
+                //벽
+                currentWallNormal = c.normal;
+                return true;
+            }
+        }
+        return false;
     }
     private void OnCollisionEnter(Collision collision)
     {
         if (collision.transform.CompareTag(Define.strGrounTag))
         {
-            state = State.Stand;
-            coll.sharedMaterial = null;
+            bool isWall = Check_Collision_Wall(collision);
+            if (!isWall)
+            {
+                state = State.Stand;
+                SetY(standCamY, standHeight);
+                lastJumpedWall = null;
+                coll.sharedMaterial = null;
+            }
+            else
+            {
+                isTouchingWall = true;
+                currentWall = collision.collider;
+            }
         }
     }
 
@@ -284,7 +377,15 @@ public class Player : MonoBehaviour
     {
         if (collision.transform.CompareTag(Define.strGrounTag))
         {
-            ChangeToJump();
+            if (currentWall == null)
+            {
+
+            }
+            else
+            {
+                isTouchingWall = false;
+                currentWall = null;
+            }
         }
     }
 
