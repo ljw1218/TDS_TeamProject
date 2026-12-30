@@ -27,6 +27,7 @@ public class Player : MonoBehaviour
     [SerializeField] private float slideHeight = 1.4f, slideCamY = -0.5f;
     [SerializeField] private float reach = 0.5f;
     [SerializeField] private float grabRange = 0.2f;
+    [SerializeField] private float reflectRatio = 3f;
 
     [Header("기타")]
     [SerializeField] private PhysicsMaterial airMat;
@@ -127,7 +128,7 @@ public class Player : MonoBehaviour
         {
             transform.position += -0.35f * transform.forward.normalized;
             rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
-            rb.AddForce(Vector3.up * jumpPower - toWall, ForceMode.Impulse);
+            rb.AddForce(Vector3.up * jumpPower - toWall*reflectRatio, ForceMode.Impulse);
             Debug.Log(rb.linearVelocity);
             lastJumpedWall = currentWall;
             if (state == State.Hang)
